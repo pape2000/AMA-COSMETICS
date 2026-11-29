@@ -8,7 +8,20 @@
  ],
  "headers": [
   {
-   "source": "/(gestionnaire|api/(.*))",
+   "source": "/gestionnaire",
+   "headers": [
+    {
+     "key": "X-Robots-Tag",
+     "value": "noindex, nofollow"
+    },
+    {
+     "key": "Cache-Control",
+     "value": "no-store"
+    }
+   ]
+  },
+  {
+   "source": "/api/:path*",
    "headers": [
     {
      "key": "X-Robots-Tag",
@@ -34,7 +47,43 @@
    ]
   },
   {
-   "source": "/(favicon.ico|favicon-(.*).png|apple-touch-icon.png|icon-(.*).png)",
+   "source": "/apple-touch-icon.png",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "public, max-age=604800"
+    }
+   ]
+  },
+  {
+   "source": "/favicon-48x48.png",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "public, max-age=604800"
+    }
+   ]
+  },
+  {
+   "source": "/favicon-96x96.png",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "public, max-age=604800"
+    }
+   ]
+  },
+  {
+   "source": "/favicon.ico",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "public, max-age=604800"
+    }
+   ]
+  },
+  {
+   "source": "/icon-192x192.png",
    "headers": [
     {
      "key": "Cache-Control",
