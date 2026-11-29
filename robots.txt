@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /gestionnaire
+Disallow: /api/
+
+Sitemap: https://amaicosmetics.vercel.app/sitemap.xml

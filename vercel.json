@@ -1,0 +1,46 @@
+{
+ "cleanUrls": true,
+ "rewrites": [
+  {
+   "source": "/gestionnaire",
+   "destination": "/api/gestionnaire"
+  }
+ ],
+ "headers": [
+  {
+   "source": "/(gestionnaire|api/(.*))",
+   "headers": [
+    {
+     "key": "X-Robots-Tag",
+     "value": "noindex, nofollow"
+    },
+    {
+     "key": "Cache-Control",
+     "value": "no-store"
+    }
+   ]
+  },
+  {
+   "source": "/photos/(.*)",
+   "headers": [
+    {
+     "key": "Access-Control-Allow-Origin",
+     "value": "*"
+    },
+    {
+     "key": "Cache-Control",
+     "value": "public, max-age=86400"
+    }
+   ]
+  },
+  {
+   "source": "/(favicon.ico|favicon-(.*).png|apple-touch-icon.png|icon-(.*).png)",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "public, max-age=604800"
+    }
+   ]
+  }
+ ]
+}

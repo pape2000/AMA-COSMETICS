@@ -1,0 +1,11 @@
+{
+  "name": "ama-cosmetics",
+  "private": true,
+  "description": "AMA\u00cf COSMETICS \u2014 boutique et gestionnaire",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@vercel/blob": "^2.0.0"
+  }
+}
