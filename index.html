@@ -278,7 +278,7 @@ body.has-bar .wa-float{bottom:calc(86px + env(safe-area-inset-bottom))}
 .thumbs button{aspect-ratio:1;overflow:hidden;border:var(--bw) solid transparent;opacity:.65;transition:opacity .2s,border-color .2s}
 .thumbs button[aria-current=true]{border-color:var(--tt);opacity:1}
 .thumbs img{width:100%;height:100%;object-fit:cover}
-.main-ph{aspect-ratio:1;overflow:hidden;background:var(--card-ph);cursor:zoom-in;border-radius:var(--card-rad)}
+.main-ph{position:relative;aspect-ratio:1;overflow:hidden;background:var(--card-ph);cursor:zoom-in;border-radius:var(--card-rad)}
 .main-ph img{width:100%;height:100%;object-fit:cover;transition:transform .45s var(--ease),opacity .25s}
 .main-ph.z{cursor:zoom-out}.main-ph.z img{transform:scale(1.8)}
 .pi .br{display:inline-block;font-size:13px;font-weight:600;color:var(--mut);letter-spacing:.02em}
@@ -557,6 +557,13 @@ html.apercu [data-zone].zsel{outline:2px solid #3B82F6}
 }
 
 .stars.none{visibility:hidden}
+
+/* étiquettes de produit : petite pile élégante en haut à gauche de la photo */
+.lbls{position:absolute;top:10px;left:10px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:calc(100% - 20px);pointer-events:none}
+.lbl{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--lb);color:var(--lf);font-family:inherit;font-size:10px;font-weight:600;line-height:1;letter-spacing:.12em;text-transform:uppercase;padding:5px 8px 4px;border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.lbl[style*="#ffffff;--lf:#111111"]{box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+@media(max-width:600px){.lbls{top:7px;left:7px;gap:3px;max-width:calc(100% - 14px)}.lbl{font-size:8.5px;letter-spacing:.1em;padding:4px 6px 3px}}
+.pg .lbls,.gal .lbls{top:14px;left:14px}
 </style>
 <script>try{var c=localStorage.getItem("amai-theme-css"),d=JSON.parse(localStorage.getItem("amai-theme-data")||"null");if(c&&!/apercu=/.test(location.search)){var st=document.createElement("style");st.id="amai-theme";st.textContent=c;document.head.appendChild(st);if(d){var h=document.documentElement;h.dataset.card=d.card;h.dataset.ftrDark=d.ftr;h.dataset.abtDark=d.abt;h.dataset.heroDark=d.hero||'0';h.dataset.hdrDark=d.hdr||'0';var l=document.getElementById("amai-fonts");if(l&&d.fonts)l.href=d.fonts;}}}catch(e){}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Store","name":"AMAÏ COSMETICS","telephone":"+221778857575","address":{"@type":"PostalAddress","addressCountry":"SN"},"sameAs":["https://www.instagram.com/amaicosmetics_sn/","https://www.facebook.com/profile.php?id=61594807712043"]}</script>
@@ -2115,7 +2122,7 @@ const AmaiMail = (() => {
    puis le vérifie régulièrement. Hors ligne (fichier ouvert sur l'ordinateur), tout reste local comme avant. */
 const AmaiSync = (() => {
   const TABLES = ['categories', 'produits', 'variantes', 'livraisons', 'themes'];
-  const META = ['accueil', 'theme', 'emails'];
+  const META = ['accueil', 'theme', 'emails', 'etiquettes'];
   const base = () => (typeof window !== 'undefined' && window.AMAI_API_BASE) || '';
   const online = () => typeof location !== 'undefined' && (!!base() || (location.protocol === 'https:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)));
   async function snapshot() {
@@ -2166,6 +2173,84 @@ const AmaiSync = (() => {
   }
   return { online, pull, push, exists, uploadPhoto, reglages, snapshot, TABLES, state };
 })();
+
+/* ==========================================================================
+   AmaiStock — stocks réels (registre serveur unique, partagé par la boutique et le gestionnaire)
+   clé d'un article : id du produit, ou « id|combinaison » pour un produit à variantes.
+   ========================================================================== */
+const AmaiStock = (() => {
+  const R = AmaiRules, base = () => (typeof window !== 'undefined' && window.AMAI_API_BASE) || '';
+  const aVar = p => (p.variantes || []).some(v => v.options && v.options.length);
+  const cle = (p, ch) => aVar(p) ? p.id + '|' + R.key(ch || {}) : p.id;
+  /* quantités suivies du catalogue (pour initialiser le registre) */
+  function extraire(produits) {
+    const o = {};
+    for (const p of produits) {
+      if (aVar(p)) { for (const [k, c] of Object.entries(p.combos || {})) if (c && c.stock !== '' && c.stock != null && !isNaN(c.stock)) o[p.id + '|' + k] = Math.max(0, Math.round(Number(c.stock))); }
+      else if (p.stock !== '' && p.stock != null && !isNaN(p.stock)) o[p.id] = Math.max(0, Math.round(Number(p.stock)));
+    }
+    return o;
+  }
+  /* applique les quantités du registre aux produits (en mémoire) ; renvoie les produits modifiés */
+  function appliquer(produits, stock) {
+    const chg = [];
+    for (const p of produits) {
+      let c = false;
+      if (aVar(p)) { for (const [k, x] of Object.entries(p.combos || {})) { const v = stock[p.id + '|' + k]; if (v != null && x && Number(x.stock) !== v) { x.stock = v; c = true; } } }
+      else { const v = stock[p.id]; if (v != null && Number(p.stock) !== v) { p.stock = v; c = true; } }
+      if (c) chg.push(p);
+    }
+    return chg;
+  }
+  const off = r => r.headers.get('X-Amai-Stockage') === 'off' || r.status === 503;
+  async function lire() {
+    if (!AmaiSync.online()) return null;
+    try { const r = await fetch(base() + '/api/stock', { cache: 'no-store' }); if (off(r) || !r.ok) return null; return (await r.json()).stock || {}; } catch (e) { return null; }
+  }
+  async function post(url, body) {
+    const r = await fetch(base() + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body) });
+    const b = await r.json().catch(() => ({})); return { status: r.status, off: off(r), ...b };
+  }
+  /* boutique : valide la commande (vérification + décrément atomiques, une seule fois par référence) */
+  const valider = (id, lignes, jeton) => post('/api/commande', { id, lignes, jeton });
+  const liberer = (id, jeton) => post('/api/commande', { id, liberer: true, jeton });
+  /* gestionnaire */
+  const fixer = set => post('/api/stock', { set });
+  const initialiser = init => post('/api/stock', { init });
+  const retirer = cles => post('/api/stock', { retirer: cles });
+  const annuler = id => post('/api/commande', { id, annuler: true });
+  async function commandes() { const r = await fetch(base() + '/api/commande', { cache: 'no-store', credentials: 'same-origin' }); if (off(r) || !r.ok) return null; return (await r.json()).commandes || []; }
+  return { cle, extraire, appliquer, lire, valider, liberer, fixer, initialiser, retirer, annuler, commandes };
+})();
+
+/* ==========================================================================
+   AmaiEtiquettes — étiquettes créées dans le gestionnaire (3 maximum par produit) + statut automatique « Épuisé »
+   ========================================================================== */
+const AmaiEtiquettes = {
+  MAX: 3,
+  COULEURS: [ /* teintes accordées à la boutique (noir, blanc, or) */
+    { id: 'noir', nom: 'Noir', fond: '#111111', texte: '#ffffff' },
+    { id: 'or', nom: 'Or', fond: '#9a7b4f', texte: '#ffffff' },
+    { id: 'ivoire', nom: 'Ivoire', fond: '#f4eee3', texte: '#3b3024' },
+    { id: 'blanc', nom: 'Blanc', fond: '#ffffff', texte: '#111111' },
+    { id: 'bordeaux', nom: 'Bordeaux', fond: '#6b1e2a', texte: '#ffffff' },
+    { id: 'vert', nom: 'Vert sapin', fond: '#2d4f43', texte: '#ffffff' },
+    { id: 'rouge', nom: 'Rouge', fond: '#a4262c', texte: '#ffffff' }
+  ],
+  couleur(id) { return this.COULEURS.find(c => c.id === id) || this.COULEURS[0]; },
+  norm: s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase(),
+  /* étiquettes à afficher : « Épuisé » d'abord (automatique, non masquable), puis celles du produit, 3 au total */
+  pour(p, liste, epuise) {
+    const map = new Map((liste || []).map(e => [e.id, e])), out = [];
+    if (epuise) out.push({ id: '__epuise', nom: 'Épuisé', couleur: 'noir', auto: true });
+    for (const id of (p.labels || [])) { const e = map.get(id); if (!e || (epuise && this.norm(e.nom) === 'EPUISE')) continue; if (out.length >= this.MAX) break; out.push(e); }
+    return out;
+  },
+  html(list) {
+    if (!list.length) return '';
+    return `<span class="lbls">${list.map(e => { const c = AmaiEtiquettes.couleur(e.couleur); return `<span class="lbl${e.auto ? ' auto' : ''}" style="--lb:${c.fond};--lf:${c.texte}">${String(e.nom).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m])}</span>`; }).join('')}</span>`;
+  }
+};
 </script>
 <script>{
 const WA_NUM = '221778857575', WA_TXT = '+221 77 885 75 75';
@@ -2192,6 +2277,10 @@ async function loadTheme() {
 
 /* ---------------- state ---------------- */
 let S = { cats: [], prods: [], types: [], livs: [] }; const IMG = new Map(); const img = id => IMG.get(id) || '';
+/* stocks réels (registre en ligne) ; null tant qu'il n'est pas disponible */
+let STK = null;
+const lireStock = async () => { const s = await AmaiStock.lire(); if (!s) return false; const ch = JSON.stringify(s) !== JSON.stringify(STK); STK = s; return ch; };
+const refreshData = async () => { await load(); count(); };
 async function load() {
   const [cats, prods, types, livs] = await Promise.all(['categories', 'produits', 'variantes', 'livraisons'].map(t => AmaiStore.all(t)));
   const vc = cats.filter(c => c.visible !== false).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
@@ -2200,6 +2289,8 @@ async function load() {
   const ids = new Set(['seed-hero', 'seed-hero-m', 'seed-hero-desktop', 'seed-boutique', 'seed-apropos-xl']); S.cats.forEach(c => ids.add(c.image)); S.prods.forEach(p => p.images.forEach(i => ids.add(i)));
   await Promise.all([...ids].map(async id => IMG.set(id, await AmaiStore.imageSrc(id))));
   S.home = (await AmaiStore.get('meta', 'accueil')) || AMAI_SEED.accueil || {};
+  S.etq = ((await AmaiStore.get('meta', 'etiquettes')) || {}).liste || [];
+  if (STK) AmaiStock.appliquer(S.prods, STK); /* quantités réelles du registre en ligne */
   cart = cart.filter(l => P(l.pid) && complete(P(l.pid), l.choix));
 }
 const P = id => S.prods.find(p => p.id === id), cat = id => S.cats.find(c => c.id === id);
@@ -2335,8 +2426,9 @@ const rateHTML = p => { const v = Math.round(cardNote(p) * 2) / 2; return `<span
 const addBtn = (p, cls = 'btn sec add') => soldOut(p) ? `<button type="button" class="${cls}" disabled aria-disabled="true">Indisponible</button>`
   : `<button type="button" class="${cls}" data-add="${p.id}" aria-label="Ajouter ${esc(p.nom)} au panier${groups(p).length ? ' (choisir les options)' : ''}"><span class="long">Ajouter au panier</span><span class="short">Ajouter</span></button>`;
 const priceHTML = p => { const r = prices(p); return `<span class="price">${r.multi ? 'Dès ' : ''}${fcfa(r.min)}</span>${r.was ? `<span class="was">${fcfa(r.was)}</span>` : ''}`; };
+const lblHTML = p => AmaiEtiquettes.html(AmaiEtiquettes.pour(p, S.etq, soldOut(p)));
 function card(p) {
-  return `<article class="card rv" data-zone="cartes"><a class="ph" href="#produit-${p.id}" aria-label="${esc(p.nom)}"><img src="${img(p.images[0])}" alt="${esc(p.marque + ' ' + p.nom)}" width="760" height="760" loading="lazy">${p.images[1] ? `<img class="alt" src="${img(p.images[1])}" alt="" loading="lazy">` : ''}</a>
+  return `<article class="card rv" data-zone="cartes"><a class="ph" href="#produit-${p.id}" aria-label="${esc(p.nom)}">${lblHTML(p)}<img src="${img(p.images[0])}" alt="${esc(p.marque + ' ' + p.nom)}" width="760" height="760" loading="lazy">${p.images[1] ? `<img class="alt" src="${img(p.images[1])}" alt="" loading="lazy">` : ''}</a>
    <div class="body"><h3><a href="#produit-${p.id}">${esc(p.nom)}</a></h3>
     <div class="pr">${priceHTML(p)}</div><div class="rate">${rateHTML(p)}</div>${addBtn(p)}</div></article>`;
 }
@@ -2489,7 +2581,7 @@ function vProduct(p) {
   return `<div class="wrap phd" style="padding-bottom:20px">${crumbs([['Accueil', '#'], [c.nom, '#categorie-' + c.id], [p.nom, null]])}</div>
   <div class="wrap pdp" id="pdp">
    <div class="gal${p.images.length > 1 ? '' : ' one'}">${p.images.length > 1 ? `<div class="thumbs">${p.images.map((k, i) => `<button type="button" data-k="${esc(k)}" aria-label="Photo ${i + 1}" aria-current="${i === 0}"><img src="${img(k)}" alt=""></button>`).join('')}</div>` : ''}
-    <div class="main-ph" title="Cliquer pour zoomer"><img id="mimg" src="${img(p.images[0])}" alt="${esc(p.marque + ' ' + p.nom)}" width="760" height="760"></div></div>
+    <div class="main-ph" title="Cliquer pour zoomer">${lblHTML(p)}<img id="mimg" src="${img(p.images[0])}" alt="${esc(p.marque + ' ' + p.nom)}" width="760" height="760"></div></div>
    <div class="pi"><a class="br" href="#marque-${R.slug(p.marque)}">${esc(p.marque)}</a><h1>${esc(p.nom)}</h1>${p.edition ? `<p class="ed">${esc(p.edition)}</p>` : ''}
     ${rt ? `<a class="rate-l" href="#avis" data-avis>${starsHTML(rt.avg, rt.n)}</a>` : ''}
     ${tg.length ? `<div class="tags">${tg.map(t => `<span class="tag">${esc(t.texte)}</span>`).join('')}</div>` : ''}
@@ -2617,13 +2709,31 @@ function bindCheckout() {
       sousTotal: subtotal(), total: subtotal() + (l ? Number(l.tarif) : 0), message: orderText(d, ref), ...(prev && prev.email ? { email: prev.email } : {}) };
     try { await AmaiStore.put('commandes', order, true); }
     catch (x) { busy = false; f.dataset.retry = '1'; sending(false); fail('<b>Votre commande n\'a pas pu être enregistrée.</b> Réessayez dans un instant.'); return; }
+    /* 1 bis. stock : aucune commande d'un article épuisé ou au-delà de la quantité disponible */
+    const nomL = x => { const p = P(x.pid), v = choiceLabel(p, x.choix); return esc(p.nom + (v ? ' (' + v + ')' : '')); };
+    const court = cart.filter(x => { const st = R.stock(P(x.pid), x.choix); return st != null && x.q > st; });
+    if (court.length) { busy = false; sending(false); fail(`<b>Stock insuffisant.</b> ${court.map(x => { const st = R.stock(P(x.pid), x.choix); return `${nomL(x)} : ${st > 0 ? 'il en reste ' + st : 'épuisé'}`; }).join(' · ')}. <a href="#panier">Modifier mon panier</a>`); return; }
+    let jeton = (prev && prev.jeton) || '', distant = false;
+    if (!APERCU) {
+      const v = await AmaiStock.valider(ref, cart.map(x => ({ cle: AmaiStock.cle(P(x.pid), x.choix), q: x.q })), jeton).catch(() => ({ status: 0 }));
+      if (v.status === 409 && v.erreur === 'stock') {
+        STK = v.stock || STK; await refreshData();
+        busy = false; sending(false); fail(`<b>Un article vient d'être épuisé ou n'est plus disponible en quantité suffisante.</b> ${(v.manque || []).map(m => { const x = cart.find(l => AmaiStock.cle(P(l.pid), l.choix) === m.cle); return x ? `${nomL(x)} : ${m.dispo > 0 ? 'il en reste ' + m.dispo : 'épuisé'}` : ''; }).filter(Boolean).join(' · ')}. <a href="#panier">Modifier mon panier</a>`); return;
+      }
+      if (!v.off && v.status !== 200) { busy = false; f.dataset.retry = '1'; sending(false); fail(`<b>${esc(v.erreur || 'La disponibilité des articles n\'a pas pu être vérifiée.')}</b> Réessayez dans un instant.`); return; }
+      if (v.ok) { distant = true; if (v.jeton) jeton = v.jeton; if (v.stock) STK = v.stock; order.jeton = jeton; order.stockValide = true; await AmaiStore.put('commandes', order, true).catch(() => {}); }
+    }
     /* 2. elle est transmise par e-mail (EmailJS) ; le panier n'est vidé qu'après l'accord d'EmailJS */
     let r = APERCU ? { statut: 'envoye' } : await AmaiMail.send(order).catch(x => ({ statut: 'echec', erreur: String(x) }));
     if (r.statut === 'doublon') { const rec = await AmaiStore.get('commandes', ref).catch(() => null); r = rec && rec.email && rec.email.statut === 'envoye' ? { statut: 'envoye' } : { statut: 'echec', erreur: 'envoi déjà en cours' }; }
     busy = false;
+    if (r.statut !== 'envoye' && distant && jeton) await AmaiStock.liberer(ref, jeton).catch(() => {}); /* la réservation est rendue : rien n'est retenu si la commande n'est pas transmise */
     if (r.statut !== 'envoye') { f.dataset.retry = '1'; sending(false); fail(`<b>Votre commande n'a pas pu être transmise.</b> Elle est conservée avec votre panier : vérifiez votre connexion puis cliquez sur « Réessayer l'envoi ». Vous pouvez aussi nous appeler au <a href="tel:+221778857575">77 885 75 75</a>.`); return; }
     try { sessionStorage.setItem('amai-derniere', JSON.stringify({ ref, nom: d.client.trim() })); } catch (x) {}
-    cart = []; saveCart(); location.hash = 'merci';
+    if (!distant && !APERCU) { /* sans registre en ligne : le stock de ce navigateur est décrémenté */
+      for (const x of cart) { const p = await AmaiStore.get('produits', x.pid); if (!p) continue; const c = R.combo(p, x.choix);
+        if (c && c.stock != null && c.stock !== '') c.stock = Math.max(0, Number(c.stock) - x.q); else if (!c && p.stock != null && p.stock !== '') p.stock = Math.max(0, Number(p.stock) - x.q); await AmaiStore.put('produits', p, true); } }
+        cart = []; saveCart(); location.hash = 'merci';
   }
   $('#cobar').innerHTML = `<div class="t"><small>Total</small><b class="price" id="cobar-t"></b></div><button type="button" class="btn" id="send2">Confirmer ma commande</button>`;
   f.oninput = f.onchange = upd; f.onsubmit = e => e.preventDefault(); $('#send').onclick = confirm; $('#send2').onclick = confirm;
@@ -2707,7 +2817,7 @@ if (APERCU === 'live') {
 (async () => {
   await AmaiStore.init();
   /* catalogue publié depuis le gestionnaire (en ligne) : on l'attend très peu, la page s'affiche aussitôt et se met à jour ensuite */
-  const first = AmaiSync.pull(); await Promise.race([first, new Promise(r => setTimeout(r, 700))]);
+  const first = Promise.all([AmaiSync.pull(), lireStock()]).then(([a, b]) => a || b); await Promise.race([first, new Promise(r => setTimeout(r, 700))]);
   await loadTheme(); await load(); count(); render();
   /* premier affichage : le visiteur arrive en haut de la page (jamais sur le pied de page) */
   if (!location.hash || route().name === 'accueil') scrollTo(0, 0);
@@ -2717,7 +2827,7 @@ if (APERCU === 'live') {
   const refresh = async () => { await loadTheme(); const y = scrollY; await load(); count(); if (route().name !== 'commande') { render(); scrollTo(0, y); } drawer(); };
   first.then(ch => { if (ch) refresh(); });
   /* vérifie régulièrement les modifications du gestionnaire (et au retour sur l'onglet) */
-  const check = async () => { if (!document.hidden && await AmaiSync.pull()) refresh(); };
+  const check = async () => { if (document.hidden) return; const [a, b] = await Promise.all([AmaiSync.pull(), lireStock()]); if (a || b) refresh(); };
   setInterval(check, 20000); addEventListener('focus', check); document.addEventListener('visibilitychange', check);
   let pend; AmaiStore.onChange(m => { clearTimeout(pend); pend = setTimeout(async () => { await loadTheme(); const y = scrollY; await load(); count(); if (route().name !== 'commande') { render(); scrollTo(0, y); } drawer(); }, 120); });
 })();
