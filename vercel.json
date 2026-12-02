@@ -34,6 +34,15 @@
    ]
   },
   {
+   "source": "/img/:path*",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "public, max-age=31536000, immutable"
+    }
+   ]
+  },
+  {
    "source": "/photos/(.*)",
    "headers": [
     {
@@ -90,6 +99,19 @@
      "value": "public, max-age=604800"
     }
    ]
+  }
+ ],
+ "redirects": [
+  {
+   "source": "/",
+   "has": [
+    {
+     "type": "host",
+     "value": "gestionnaire.amaicosmetics.com"
+    }
+   ],
+   "destination": "/gestionnaire",
+   "permanent": false
   }
  ]
 }

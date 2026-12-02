@@ -2,7 +2,12 @@
 const S = require('./_store'), { isAdmin, readBody, json } = require('./_auth');
 const PREFIX = 'amai/catalogue/';
 module.exports = async (req, res) => {
-  if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.AMAI_LOCAL_STORE) return json(res, 503, { erreur: 'stockage', message: 'Stockage en ligne (Vercel Blob) pas encore activé.' });
+  if (!process.env.BLOB_READ_WRITE_TOKEN && !process.env.AMAI_LOCAL_STORE) {
+    /* stockage pas encore activé : la boutique garde son catalogue intégré (204, sans erreur dans la console) ; le gestionnaire le signale */
+    res.setHeader('X-Amai-Stockage', 'off'); res.setHeader('Access-Control-Expose-Headers', 'X-Amai-Stockage');
+    if (req.method === 'GET') { res.statusCode = 204; return res.end(); }
+    return json(res, 503, { erreur: 'stockage', message: 'Stockage en ligne (Vercel Blob) pas encore activé.' });
+  }
   try {
     if (req.method === 'GET') {
       const { data } = await S.latestJSON(PREFIX);

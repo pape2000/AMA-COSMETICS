@@ -3,4 +3,4 @@ Allow: /
 Disallow: /gestionnaire
 Disallow: /api/
 
-Sitemap: https://amaicosmetics.vercel.app/sitemap.xml
+Sitemap: https://www.amaicosmetics.com/sitemap.xml
