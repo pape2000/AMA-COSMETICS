@@ -559,11 +559,11 @@ html.apercu [data-zone].zsel{outline:2px solid #3B82F6}
 .stars.none{visibility:hidden}
 
 /* étiquettes de produit : petite pile élégante en haut à gauche de la photo */
-.lbls{position:absolute;top:10px;left:10px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:calc(100% - 20px);pointer-events:none}
-.lbl{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--lb);color:var(--lf);font-family:inherit;font-size:10px;font-weight:600;line-height:1;letter-spacing:.12em;text-transform:uppercase;padding:5px 8px 4px;border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
-.lbl[style*="#ffffff;--lf:#111111"]{box-shadow:0 0 0 1px rgba(0,0,0,.08)}
-@media(max-width:600px){.lbls{top:7px;left:7px;gap:3px;max-width:calc(100% - 14px)}.lbl{font-size:8.5px;letter-spacing:.1em;padding:4px 6px 3px}}
-.pg .lbls,.gal .lbls{top:14px;left:14px}
+.etqs{position:absolute;top:10px;left:10px;z-index:2;display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:calc(100% - 20px);pointer-events:none}
+.etq{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--lb);color:var(--lf);font-family:inherit;font-size:10px;font-weight:600;line-height:1;letter-spacing:.12em;text-transform:uppercase;padding:5px 8px 4px;border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.etq[style*="#ffffff;--lf:#111111"]{box-shadow:0 0 0 1px rgba(0,0,0,.08)}
+@media(max-width:600px){.etqs{top:7px;left:7px;gap:3px;max-width:calc(100% - 14px)}.etq{font-size:8.5px;letter-spacing:.1em;padding:4px 6px 3px}}
+.pg .etqs,.gal .etqs{top:14px;left:14px}
 </style>
 <script>try{var c=localStorage.getItem("amai-theme-css"),d=JSON.parse(localStorage.getItem("amai-theme-data")||"null");if(c&&!/apercu=/.test(location.search)){var st=document.createElement("style");st.id="amai-theme";st.textContent=c;document.head.appendChild(st);if(d){var h=document.documentElement;h.dataset.card=d.card;h.dataset.ftrDark=d.ftr;h.dataset.abtDark=d.abt;h.dataset.heroDark=d.hero||'0';h.dataset.hdrDark=d.hdr||'0';var l=document.getElementById("amai-fonts");if(l&&d.fonts)l.href=d.fonts;}}}catch(e){}</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"Store","name":"AMAÏ COSMETICS","telephone":"+221778857575","address":{"@type":"PostalAddress","addressCountry":"SN"},"sameAs":["https://www.instagram.com/amaicosmetics_sn/","https://www.facebook.com/profile.php?id=61594807712043"]}</script>
@@ -2248,7 +2248,7 @@ const AmaiEtiquettes = {
   },
   html(list) {
     if (!list.length) return '';
-    return `<span class="lbls">${list.map(e => { const c = AmaiEtiquettes.couleur(e.couleur); return `<span class="lbl${e.auto ? ' auto' : ''}" style="--lb:${c.fond};--lf:${c.texte}">${String(e.nom).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m])}</span>`; }).join('')}</span>`;
+    return `<span class="etqs">${list.map(e => { const c = AmaiEtiquettes.couleur(e.couleur); return `<span class="etq${e.auto ? ' auto' : ''}" style="--lb:${c.fond};--lf:${c.texte}">${String(e.nom).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[m])}</span>`; }).join('')}</span>`;
   }
 };
 </script>
