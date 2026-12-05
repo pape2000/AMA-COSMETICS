@@ -2536,8 +2536,8 @@ const refreshData = async () => { await load(); count(); };
 async function load() {
   const [cats, prods, types, livs] = await Promise.all(['categories', 'produits', 'variantes', 'livraisons'].map(t => AmaiStore.all(t)));
   const vc = cats.filter(c => c.visible !== false).sort((a, b) => (a.ordre || 0) - (b.ordre || 0));
-  const live = prods.filter(p => p.publie !== false && vc.some(c => c.id === p.categorie) && (p.images || []).length);
-  S = { cats: vc.filter(c => live.some(p => p.categorie === c.id)), prods: live.sort((a, b) => a.nom.localeCompare(b.nom, 'fr')), types, livs: livs.filter(l => l.actif !== false).sort((a, b) => (a.ordre || 0) - (b.ordre || 0)) };
+  const live = prods.filter(p => p.publie !== false && catsOf(p).some(id => vc.some(c => c.id === id)) && (p.images || []).length);
+  S = { cats: vc.filter(c => live.some(p => inCat(p, c.id))), prods: live.sort((a, b) => a.nom.localeCompare(b.nom, 'fr')), types, livs: livs.filter(l => l.actif !== false).sort((a, b) => (a.ordre || 0) - (b.ordre || 0)) };
   const ids = new Set(['seed-hero', 'seed-hero-m', 'seed-hero-desktop', 'seed-boutique', 'seed-apropos-xl']); S.cats.forEach(c => ids.add(c.image)); S.prods.forEach(p => p.images.forEach(i => ids.add(i)));
   await Promise.all([...ids].map(async id => IMG.set(id, await AmaiStore.imageSrc(id))));
   S.home = (await AmaiStore.get('meta', 'accueil')) || AMAI_SEED.accueil || {};
@@ -2546,8 +2546,9 @@ async function load() {
   cart = cart.filter(l => P(l.pid) && complete(P(l.pid), l.choix));
 }
 const P = id => S.prods.find(p => p.id === id), cat = id => S.cats.find(c => c.id === id);
+const catsOf = p => Array.isArray(p.categories) && p.categories.length ? p.categories : (p.categorie ? [p.categorie] : []), inCat = (p, id) => catsOf(p).includes(id), catP = p => catsOf(p).map(cat).find(Boolean);
 const sel = k => S.prods.filter(p => p.publie !== false && p.selections && p.selections[k]).sort((a, b) => a.selections[k] - b.selections[k]);
-const brands = () => [...new Set(S.prods.map(p => p.marque))].sort((a, b) => a.localeCompare(b, 'fr'));
+const brands = () => [...new Set(S.prods.map(p => p.marque).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
 const groups = p => (p.variantes || []).map(v => { const t = S.types.find(x => x.id === v.type); if (!t) return null; const opts = v.options.map(id => t.options.find(o => o.id === id)).filter(o => o && o.actif !== false); return opts.length ? { type: t.id, nom: t.nom, kind: t.type, options: opts } : null; }).filter(Boolean);
 const combos = p => { const gs = groups(p); if (!gs.length) return [{}]; return gs.reduce((acc, g) => acc.flatMap(a => g.options.map(o => ({ ...a, [g.type]: o.id }))), [{}]); };
 const avail = (p, ch) => { const s = R.stock(p, ch); return s == null || s > 0; };
@@ -2666,7 +2667,7 @@ function qsClose(nofocus) { const q = $('#qs'); if (!q || !q.classList.contains(
 $('#qs').onclick = e => { if (e.target.id === 'qs') qsClose(); };
 
 /* ---------------- search ---------------- */
-function find(q) { const t = norm(q.trim()); if (!t) return S.prods; return S.prods.filter(p => norm([p.nom, p.marque, p.type, p.edition, p.accroche, p.description, (cat(p.categorie) || {}).nom, ...tags(p).map(x => x.texte), ...groups(p).flatMap(g => g.options.map(o => o.nom))].join(' ')).includes(t)); }
+function find(q) { const t = norm(q.trim()); if (!t) return S.prods; return S.prods.filter(p => norm([p.nom, p.marque, p.type, p.edition, p.accroche, p.description, ...catsOf(p).map(id => (cat(id) || {}).nom), ...tags(p).map(x => x.texte), ...groups(p).flatMap(g => g.options.map(o => o.nom))].join(' ')).includes(t)); }
 function searchRender() { const q = $('#q').value, r = find(q).slice(0, 12); $('#sres').innerHTML = r.length ? r.map(p => `<a href="#produit-${p.id}" data-close><img src="${img(p.images[0])}" alt="" width="58" height="58" loading="lazy"><span><small>${esc(p.marque)}</small><b>${esc(p.nom)}</b><small>${fcfa(prices(p).min)}</small></span></a>`).join('') : `<p class="hint" style="padding:14px 0">Aucun résultat pour « ${esc(q)} ». Essayez une marque, par exemple Lattafa.</p>`; }
 $('#q').oninput = searchRender; $('#sform').onsubmit = e => { e.preventDefault(); const a = $('#sres a'); if (a) { location.hash = a.getAttribute('href'); close(true); } };
 
@@ -2688,7 +2689,7 @@ const grid = (ps, extra = '') => `<div class="grid"${extra}>${ps.map(card).join(
 const crumbs = items => `<ol class="crumbs">${items.map(([t, h]) => `<li>${h != null ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`}</li>`).join('')}</ol>`;
 function chrome(cur) {
   $('#nav').innerHTML = S.cats.map(c => `<a href="#categorie-${c.id}"${cur === 'categorie-' + c.id ? ' aria-current="page"' : ''}>${esc(c.nom)}</a>`).join('') + `<a href="#a-propos"${cur === 'a-propos' ? ' aria-current="page"' : ''}>À propos</a>`;
-  $('#mnav').innerHTML = `<a href="#boutique" data-close>Tous les produits<small>${S.prods.length}</small></a>` + S.cats.map(c => `<a href="#categorie-${c.id}" data-close>${esc(c.nom)}<small>${S.prods.filter(p => p.categorie === c.id).length}</small></a>`).join('') + `<div class="sub"><a href="#a-propos" data-close>À propos</a><a href="#informations" data-close>Informations de commande</a><a href="#livraison" data-close>Livraison</a><a href="#contact" data-close>Contact</a><a href="#panier" data-close>Panier</a></div>`;
+  $('#mnav').innerHTML = `<a href="#boutique" data-close>Tous les produits<small>${S.prods.length}</small></a>` + S.cats.map(c => `<a href="#categorie-${c.id}" data-close>${esc(c.nom)}<small>${S.prods.filter(p => inCat(p, c.id)).length}</small></a>`).join('') + `<div class="sub"><a href="#a-propos" data-close>À propos</a><a href="#informations" data-close>Informations de commande</a><a href="#livraison" data-close>Livraison</a><a href="#contact" data-close>Contact</a><a href="#panier" data-close>Panier</a></div>`;
   $('#ftr-soc').innerHTML = socials();
   $('#ftr-shop').innerHTML = `<li><a href="#boutique">Tous les produits</a></li>${S.cats.map(c => `<li><a href="#categorie-${c.id}">${esc(c.nom)}</a></li>`).join('')}<li><a href="#informations">Informations de commande</a></li><li><a href="#livraison">Livraison</a></li><li><a href="#contact">Contact</a></li>`;
   $('#wa-float').href = waLink('Bonjour AMAÏ COSMETICS, j\'aimerais avoir des informations.');
@@ -2789,8 +2790,8 @@ const vOrderInfo = () => vPage('Informations de commande', `<h2>Comment commande
   <p><a class="link" href="#livraison">Voir les zones et tarifs de livraison</a></p>`, 'Comment commander chez AMAÏ COSMETICS.');
 function vList(title, intro, prods, cr, mode) {
   const facet = mode === 'cat' ? 'br' : 'cat';
-  const opts = facet === 'cat' ? S.cats.filter(c => prods.some(p => p.categorie === c.id)).map(c => [c.id, c.nom, prods.filter(p => p.categorie === c.id).length]) : [...new Set(prods.map(p => p.marque))].sort().map(b => [b, b, prods.filter(p => p.marque === b).length]);
-  const brs = [...new Set(prods.map(p => p.marque))].sort();
+  const opts = facet === 'cat' ? S.cats.filter(c => prods.some(p => inCat(p, c.id))).map(c => [c.id, c.nom, prods.filter(p => inCat(p, c.id)).length]) : [...new Set(prods.map(p => p.marque).filter(Boolean))].sort().map(b => [b, b, prods.filter(p => p.marque === b).length]);
+  const brs = [...new Set(prods.map(p => p.marque).filter(Boolean))].sort();
   return `<div class="wrap phd">${crumbs(cr)}<h1>${esc(title)}</h1>${intro ? `<p class="lead">${esc(intro)}</p>` : ''}</div>
   <div class="fbar"><div class="wrap fbar-in">
    <div class="sfield">${I.search}<label class="sr" for="lq">Rechercher</label><input id="lq" type="search" placeholder="Rechercher"></div>
@@ -2810,7 +2811,7 @@ function bindList(prods, mode) {
   const remember = () => ctxSave({ list: { q: $('#lq').value, f, av: $('#lavail').value, s: $('#sort').value, b: $('#lb') ? $('#lb').value : '' } });
   const apply = () => { remember();
     const hits = new Set(find($('#lq').value).map(p => p.id)), b = $('#lb') ? $('#lb').value : '', av = $('#lavail').value;
-    let r = prods.filter(p => hits.has(p.id) && (!f || (facet === 'cat' ? p.categorie === f : p.marque === f)) && (!b || p.marque === b) && (!av || !soldOut(p)));
+    let r = prods.filter(p => hits.has(p.id) && (!f || (facet === 'cat' ? inCat(p, f) : p.marque === f)) && (!b || p.marque === b) && (!av || !soldOut(p)));
     const s = $('#sort').value, rank = p => { const x = p.selections || {}; return x.moment ? x.moment : x.une ? 20 + x.une : x.ventes ? 60 + x.ventes : 99; };
     if (s === 'pa') r.sort((x, y) => prices(x).min - prices(y).min); else if (s === 'pd') r.sort((x, y) => prices(y).min - prices(x).min); else if (s === 'az') r.sort((x, y) => x.nom.localeCompare(y.nom, 'fr')); else r.sort((x, y) => soldOut(x) - soldOut(y) || rank(x) - rank(y));
     $('#lgrid').innerHTML = grid(r); $$('#lgrid .rv').forEach(e => e.classList.add('in'));
@@ -2823,8 +2824,8 @@ function bindList(prods, mode) {
 }
 
 function vProduct(p) {
-  const c = cat(p.categorie), tg = tags(p), rt = rating(p), rv = reviews(p);
-  const sim = [...S.prods.filter(q => q.id !== p.id && q.marque === p.marque), ...S.prods.filter(q => q.id !== p.id && q.marque !== p.marque && q.categorie === p.categorie)].slice(0, 4);
+  const c = catP(p), tg = tags(p), rt = rating(p), rv = reviews(p);
+  const sim = [...S.prods.filter(q => q.id !== p.id && q.marque === p.marque), ...S.prods.filter(q => q.id !== p.id && q.marque !== p.marque && catsOf(q).some(id => catsOf(p).includes(id)))].slice(0, 4);
   const ld = { '@context': 'https://schema.org', '@type': 'Product', name: `${p.marque} ${p.nom}`, brand: { '@type': 'Brand', name: p.marque }, category: c.nom, description: p.description, offers: { '@type': 'Offer', price: prices(p).min, priceCurrency: 'XOF', availability: soldOut(p) ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock' } };
   if (rt) { ld.aggregateRating = { '@type': 'AggregateRating', ratingValue: rt.avg.toFixed(1), reviewCount: rt.n }; ld.review = rv.slice(0, 10).map(a => ({ '@type': 'Review', author: { '@type': 'Person', name: a.nom }, reviewRating: { '@type': 'Rating', ratingValue: a.note }, reviewBody: a.commentaire })); }
   seo(`${p.marque} ${p.nom} — ${fcfa(prices(p).min)} | AMAÏ COSMETICS`, `${p.marque} ${p.nom}${typeLine(p) ? ', ' + typeLine(p) : ''}. ${p.accroche || ''}`, ld);
@@ -2834,7 +2835,7 @@ function vProduct(p) {
   <div class="wrap pdp" id="pdp">
    <div class="gal${p.images.length > 1 ? '' : ' one'}">${p.images.length > 1 ? `<div class="thumbs">${p.images.map((k, i) => `<button type="button" data-k="${esc(k)}" aria-label="Photo ${i + 1}" aria-current="${i === 0}"><img src="${img(k)}" alt=""></button>`).join('')}</div>` : ''}
     <div class="main-ph" title="Cliquer pour zoomer">${lblHTML(p)}<img id="mimg" src="${img(p.images[0])}" alt="${esc(p.marque + ' ' + p.nom)}" width="760" height="760"></div></div>
-   <div class="pi"><a class="br" href="#marque-${R.slug(p.marque)}">${esc(p.marque)}</a><h1>${esc(p.nom)}</h1>${p.edition ? `<p class="ed">${esc(p.edition)}</p>` : ''}
+   <div class="pi">${p.marque ? `<a class="br" href="#marque-${R.slug(p.marque)}">${esc(p.marque)}</a>` : ''}<h1>${esc(p.nom)}</h1>${p.edition ? `<p class="ed">${esc(p.edition)}</p>` : ''}
     ${rt ? `<a class="rate-l" href="#avis" data-avis>${starsHTML(rt.avg, rt.n)}</a>` : ''}
     ${tg.length ? `<div class="tags">${tg.map(t => `<span class="tag">${esc(t.texte)}</span>`).join('')}</div>` : ''}
     ${p.accroche ? `<p class="acc">${esc(p.accroche)}</p>` : ''}
@@ -2842,7 +2843,7 @@ function vProduct(p) {
     <div id="pv">${variantHTML(p, {}, 'pv')}</div>
     <div class="buy"><div class="qty"><button type="button" data-pq="-1" aria-label="Diminuer la quantité">−</button><input id="pq" value="1" inputmode="numeric" aria-label="Quantité"><button type="button" data-pq="1" aria-label="Augmenter la quantité">+</button></div>
      <button type="button" class="btn" id="padd"${out ? ' disabled' : ''}>${out ? 'Indisponible' : 'Ajouter au panier'}</button><button type="button" class="btn sec full" id="pnow"${out ? ' disabled' : ''}>Acheter maintenant</button></div>
-    <div class="desc"><h2>Description</h2><p>${esc(p.description)}</p></div>
+    ${p.description ? `<div class="desc"><h2>Description</h2><p>${esc(p.description)}</p></div>` : ''}
     <dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
     ${rt ? `<div class="revs" id="avis"><h2>Avis clients</h2><div class="sum"><b>${rt.avg.toFixed(1).replace('.', ',')}</b>${starsHTML(rt.avg, null)}<span class="hint">${rt.n} avis</span></div>${rv.map(a => `<div class="rev">${starsHTML(Number(a.note), null)}<p>${esc(a.commentaire)}</p><small>${esc(a.nom)}${a.date ? ' · ' + esc(new Date(a.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })) : ''}</small></div>`).join('')}</div>` : ''}
    </div></div>
@@ -2913,7 +2914,7 @@ function vCheckout() {
 }
 function orderText(d, ref) {
   const l = S.livs.find(x => x.id === d.liv), fee = l ? Number(l.tarif) : 0;
-  const items = cart.flatMap(x => { const p = P(x.pid), cl = choiceLabel(p, x.choix), u = R.prix(p, x.choix); return [`• ${x.q} × ${p.marque} — ${p.nom}`, ...(cl ? [`   Variante : ${cl}`] : []), `   ${fcfa(u)} × ${x.q} = ${fcfa(u * x.q)}`]; });
+  const items = cart.flatMap(x => { const p = P(x.pid), cl = choiceLabel(p, x.choix), u = R.prix(p, x.choix); return [`• ${x.q} × ${p.marque ? p.marque + ' — ' : ''}${p.nom}`, ...(cl ? [`   Variante : ${cl}`] : []), `   ${fcfa(u)} × ${x.q} = ${fcfa(u * x.q)}`]; });
   return [`*NOUVELLE COMMANDE — AMAÏ COSMETICS*`, `Référence : ${ref}`, '',
     `*Client*`, `Prénom et nom : ${d.client.trim()}`, `Téléphone : +221 ${telFmt(telLocal(d.tel))}`, '',
     `*Livraison*`, `Adresse : ${d.adresse.trim()}`, l ? `Mode : ${l.nom} (${l.zone})` : 'Mode : à convenir', '',
@@ -2957,7 +2958,7 @@ function bindCheckout() {
     const order = { id: ref, date: (prev && prev.date) || new Date().toISOString(), statut: 'enregistree', canal: 'email',
       client: { nomComplet: d.client.trim(), telephone: '+221' + telLocal(d.tel), telephoneAffiche: '+221 ' + telFmt(telLocal(d.tel)), adresse: d.adresse.trim() },
       livraison: l ? { id: l.id, nom: l.nom, zone: l.zone, tarif: Number(l.tarif) } : null,
-      lignes: cart.map(x => { const p = P(x.pid); return { produit: p.id, nom: `${p.marque} ${p.nom}`, marque: p.marque, produitNom: p.nom, image: (p.images || [])[0] || '', variante: choiceLabel(p, x.choix), quantite: x.q, prixUnitaire: R.prix(p, x.choix) }; }),
+      lignes: cart.map(x => { const p = P(x.pid); return { produit: p.id, nom: `${p.marque ? p.marque + ' ' : ''}${p.nom}`, marque: p.marque, produitNom: p.nom, image: (p.images || [])[0] || '', variante: choiceLabel(p, x.choix), quantite: x.q, prixUnitaire: R.prix(p, x.choix) }; }),
       sousTotal: subtotal(), total: subtotal() + (l ? Number(l.tarif) : 0), message: orderText(d, ref), ...(prev && prev.email ? { email: prev.email } : {}) };
     try { await AmaiStore.put('commandes', order, true); }
     catch (x) { busy = false; f.dataset.retry = '1'; sending(false); fail('<b>Votre commande n\'a pas pu être enregistrée.</b> Réessayez dans un instant.'); return; }
@@ -3027,9 +3028,9 @@ function render() {
   let html = '', after = null, cur = r.name;
   if (r.name === 'accueil' || r.name === 'a-propos') { html = vHome(); after = () => { bindSlider(); if (r.name === 'a-propos') setTimeout(() => $('#a-propos').scrollIntoView(), 30); }; }
   else if (r.name === 'boutique') { html = vList('Tous les produits', 'Parfums, brumes et soins du corps : toute la sélection AMAÏ COSMETICS, prix en FCFA.', S.prods, [['Accueil', '#'], ['Boutique', null]], 'all'); after = () => bindList(S.prods, 'all'); seo('Tous les produits — AMAÏ COSMETICS', 'Tous les parfums, brumes et soins AMAÏ COSMETICS, avec prix en FCFA.'); }
-  else if (r.name === 'categorie' && cat(r.id)) { const c = cat(r.id), ps = S.prods.filter(p => p.categorie === c.id); cur = 'categorie-' + c.id; html = vList(c.nom, c.description, ps, [['Accueil', '#'], ['Boutique', '#boutique'], [c.nom, null]], 'cat'); after = () => bindList(ps, 'cat'); seo(`${c.nom} — AMAÏ COSMETICS`, `${c.nom} chez AMAÏ COSMETICS. ${c.description || ''}`); }
+  else if (r.name === 'categorie' && cat(r.id)) { const c = cat(r.id), ps = S.prods.filter(p => inCat(p, c.id)); cur = 'categorie-' + c.id; html = vList(c.nom, c.description, ps, [['Accueil', '#'], ['Boutique', '#boutique'], [c.nom, null]], 'cat'); after = () => bindList(ps, 'cat'); seo(`${c.nom} — AMAÏ COSMETICS`, `${c.nom} chez AMAÏ COSMETICS. ${c.description || ''}`); }
   else if (r.name === 'marque' && brands().some(b => R.slug(b) === r.id)) { const b = brands().find(x => R.slug(x) === r.id), ps = S.prods.filter(p => p.marque === b); html = vList(b, `Les produits ${b} disponibles chez AMAÏ COSMETICS.`, ps, [['Accueil', '#'], ['Boutique', '#boutique'], [b, null]], 'brand'); after = () => bindList(ps, 'brand'); seo(`${b} — AMAÏ COSMETICS`, `${b} chez AMAÏ COSMETICS.`); }
-  else if (r.name === 'produit' && P(r.id)) { html = vProduct(P(r.id)); after = () => bindProduct(P(r.id)); cur = 'categorie-' + P(r.id).categorie; }
+  else if (r.name === 'produit' && P(r.id)) { html = vProduct(P(r.id)); after = () => bindProduct(P(r.id)); cur = 'categorie-' + catP(P(r.id)).id; }
   else if (r.name === 'panier') { html = vCart(); after = () => $('#clines') && bindLines($('#clines')); }
   else if (r.name === 'commande') { html = vCheckout(); after = bindCheckout; }
   else if (r.name === 'merci') { html = vThanks(); after = bindThanks; }
