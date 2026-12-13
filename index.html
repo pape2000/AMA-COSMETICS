@@ -610,7 +610,7 @@ html.apercu [data-zone].zsel{outline:2px solid #3B82F6}
   <div class="ftr-contact"><h3>Contact</h3><ul><li><a href="tel:+221778857575">77 885 75 75</a></li><li><a href="tel:+221786142020">78 614 20 20</a></li></ul></div>
   <div class="ftr-soc"><h3>Réseaux sociaux</h3><div class="socials" id="ftr-soc"></div></div>
  </div>
- <div class="wrap ftr-c"><p><span>© 2026 AMAÏ COSMETICS</span><span>Développé par <a href="https://www.221.digital/" target="_blank" rel="noopener">221 Digital</a></span></p></div>
+ <div class="wrap ftr-c"><p><span>© 2026 AMAÏ COSMETICS · <button type="button" class="ck-lien" id="ck-gerer">Cookies</button></span><span>Développé par <a href="https://www.221.digital/" target="_blank" rel="noopener">221 Digital</a></span></p></div>
 </footer>
 <div class="qs" id="qs" role="dialog" aria-modal="true" aria-labelledby="qs-t"><div class="qs-box" id="qs-box"></div></div>
 <a class="wa-float" id="wa-float" href="https://wa.me/221778857575" target="_blank" rel="noopener" aria-label="Écrire à AMAÏ COSMETICS sur WhatsApp" title="WhatsApp · +221 77 885 75 75"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/></svg></a>
@@ -2575,7 +2575,9 @@ function addCart(pid, choix, q = 1) {
   if (!complete(p, choix)) return false;
   const st = R.stock(p, choix), want = inCart(pid, choix) + q;
   if (st != null && want > st) { toast(st <= 0 ? 'Ce produit est indisponible.' : `Stock disponible : ${st}. Vous en avez déjà ${inCart(pid, choix)} dans le panier.`); return false; }
-  const ex = cart.find(l => k(l) === k({ pid, choix })); ex ? ex.q = want : cart.push({ pid, choix, q }); saveCart(true); return true;
+  const ex = cart.find(l => k(l) === k({ pid, choix })); ex ? ex.q = want : cart.push({ pid, choix, q }); saveCart(true);
+  if (!APERCU && window.AmaiPixel) AmaiPixel.ajout(p, R.prix(p, choix) * q, q);
+  return true;
 }
 function setQty(i, q) { const l = cart[i]; if (!l) return; if (q < 1) cart.splice(i, 1); else { const st = R.stock(P(l.pid), l.choix); l.q = Math.min(q, st == null ? 99 : st); if (st != null && q > st) toast(`Stock disponible : ${st}.`); } saveCart(); }
 const subtotal = () => cart.reduce((s, l) => s + R.prix(P(l.pid), l.choix) * l.q, 0), nItems = () => cart.reduce((s, l) => s + l.q, 0);
@@ -2986,6 +2988,7 @@ function bindCheckout() {
     if (!distant && !APERCU) { /* sans registre en ligne : le stock de ce navigateur est décrémenté */
       for (const x of cart) { const p = await AmaiStore.get('produits', x.pid); if (!p) continue; const c = R.combo(p, x.choix);
         if (c && c.stock != null && c.stock !== '') c.stock = Math.max(0, Number(c.stock) - x.q); else if (!c && p.stock != null && p.stock !== '') p.stock = Math.max(0, Number(p.stock) - x.q); await AmaiStore.put('produits', p, true); } }
+        if (!APERCU && window.AmaiPixel) AmaiPixel.achat(order);
         cart = []; saveCart(); location.hash = 'merci';
   }
   $('#cobar').innerHTML = `<div class="t"><small>Total</small><b class="price" id="cobar-t"></b></div><button type="button" class="btn" id="send2">Confirmer ma commande</button>`;
@@ -3040,6 +3043,7 @@ function render() {
   else { html = `<div class="wrap phd"><h1>Page introuvable</h1><p class="lead">Ce produit n'est plus disponible ou l'adresse est incorrecte.</p></div><div class="wrap" style="padding-bottom:100px"><a class="btn" href="#boutique">Voir tous les produits</a></div>`; seo('Page introuvable — AMAÏ COSMETICS', ''); }
   v.innerHTML = html; chrome(cur); if (after) after(); reveal(); ctxSave(RESTORE && RESTORE.hash === location.hash.slice(1) ? { y: RESTORE.y || 0 } : {});
   balance();
+  if (!APERCU && window.AmaiPixel) AmaiPixel.vue(r.name, r.name === 'produit' ? P(r.id) : null, r.name === 'commande' && cart.length ? { valeur: subtotal(), ids: cart.map(x => x.pid), n: nItems() } : null);
   if (APERCU === 'live') $$('.rv').forEach(e => e.classList.add('in'));
 }
 const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -6% 0px' }) : null;
@@ -3085,6 +3089,100 @@ if (APERCU === 'live') {
   let pend; AmaiStore.onChange(m => { clearTimeout(pend); pend = setTimeout(async () => { await loadTheme(); const y = scrollY; await load(); count(); if (route().name !== 'commande') { render(); scrollTo(0, y); } drawer(); }, 120); });
 })();
 }
+</script>
+<!-- Pixel Meta (classique) : chargé une seule fois, et uniquement après l'accord du visiteur -->
+<style>
+.ck-lien{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.ck-ban{position:fixed;left:clamp(14px,2.4vw,28px);bottom:calc(clamp(14px,2.4vw,28px) + env(safe-area-inset-bottom));z-index:80;width:min(420px,calc(100vw - 28px));background:#111;color:#fff;border:1px solid #333;padding:18px 20px;font-size:13.5px;line-height:1.55;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.ck-ban[hidden]{display:none}
+.ck-ban p{margin:0 0 14px}
+.ck-ban .ck-a{display:flex;gap:10px}
+.ck-ban button{flex:1;min-height:42px;padding:0 16px;font:600 13.5px/1.2 var(--f-btn);letter-spacing:.02em;cursor:pointer;border:1px solid #fff}
+.ck-ban .ck-non{background:transparent;color:#fff}
+.ck-ban .ck-oui{background:#fff;color:#111}
+body.has-bar .ck-ban{bottom:calc(92px + env(safe-area-inset-bottom))}
+@media(min-width:961px){body.has-bar .ck-ban{bottom:calc(clamp(14px,2.4vw,28px) + env(safe-area-inset-bottom))}}
+</style>
+<div class="ck-ban" id="ck-ban" role="dialog" aria-live="polite" aria-label="Cookies et mesure d'audience" hidden>
+ <p>Avec votre accord, nous utilisons le pixel Meta pour mesurer la fréquentation du site et l'efficacité de nos publicités. Vous pouvez changer d'avis à tout moment avec le lien « Cookies » en bas de page.</p>
+ <div class="ck-a"><button type="button" class="ck-non" id="ck-non">Refuser</button><button type="button" class="ck-oui" id="ck-oui">Accepter</button></div>
+</div>
+<script>
+(() => {
+  const ID = '1689366312562752';
+  const CLE = 'amai-cookies', ACHATS = 'amai-pixel-achats';
+  const EUR = 655.957; /* parité fixe FCFA (XOF) / euro : le XOF ne figure pas parmi les devises acceptées par Meta */
+  const apercu = new URLSearchParams(location.search).has('apercu'); /* aperçu du gestionnaire : jamais de suivi */
+  const lire = () => { try { return localStorage.getItem(CLE); } catch (e) { return null; } };
+  const ecrire = v => { try { localStorage.setItem(CLE, v); } catch (e) {} };
+  const eur = x => Math.round((Number(x) || 0) / EUR * 100) / 100;
+  let charge = false, actif = false, derniere = null, panierVu = null, dernierProduit = null;
+
+  function charger() {
+    if (charge || apercu) return; charge = true;
+    if (!window.fbq) { /* code de base Meta, sans doublon possible */
+      !function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+        if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0; t.src = v;
+        s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s); }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+    }
+    window.fbq.disablePushState = true; /* les pages vues sont envoyées une seule fois par le site, pas en double par le pixel */
+    fbq('set', 'autoConfig', false, ID);
+    fbq('consent', 'grant');
+    fbq('init', ID);
+  }
+  const envoyer = (nom, data, opt) => { if (actif && window.fbq) fbq('track', nom, data || {}, opt || {}); };
+
+  /* appelé par le site après chaque affichage de page */
+  function vue(nom, produit, commande) {
+    if (!actif) { derniere = null; return; }
+    const cle = location.hash || '#';
+    if (cle !== derniere) { derniere = cle; panierVu = null; dernierProduit = null; envoyer('PageView'); }
+    if (produit && dernierProduit !== produit.id) {
+      dernierProduit = produit.id;
+      const prix = produit.prixPromo || produit.prix;
+      envoyer('ViewContent', { content_ids: [produit.id], content_name: [produit.marque, produit.nom].filter(Boolean).join(' '), content_type: 'product', value: eur(prix), currency: 'EUR' });
+    }
+    if (commande && panierVu !== cle) {
+      panierVu = cle;
+      envoyer('InitiateCheckout', { content_ids: commande.ids, content_type: 'product', num_items: commande.n, value: eur(commande.valeur), currency: 'EUR' });
+    }
+  }
+  function ajout(produit, montant, q) {
+    envoyer('AddToCart', { content_ids: [produit.id], content_name: [produit.marque, produit.nom].filter(Boolean).join(' '), content_type: 'product', contents: [{ id: produit.id, quantity: q }], value: eur(montant), currency: 'EUR' });
+  }
+  function achat(o) {
+    if (!actif || !o || !o.id) return;
+    let faits = []; try { faits = JSON.parse(localStorage.getItem(ACHATS) || '[]'); } catch (e) {}
+    if (faits.includes(o.id)) return; /* une commande n'est comptée qu'une fois, même si l'envoi est réessayé */
+    envoyer('Purchase', { content_ids: o.lignes.map(l => l.produit), contents: o.lignes.map(l => ({ id: l.produit, quantity: l.quantite, item_price: eur(l.prixUnitaire) })), content_type: 'product', num_items: o.lignes.reduce((s, l) => s + l.quantite, 0), value: eur(o.total), currency: 'EUR' }, { eventID: o.id });
+    faits.push(o.id); try { localStorage.setItem(ACHATS, JSON.stringify(faits.slice(-50))); } catch (e) {}
+  }
+  /* contact : clic vers WhatsApp ou le téléphone (simple écoute, le fonctionnement des liens n'est pas modifié) */
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+    const h = a.getAttribute('href') || '';
+    if (/^https:\/\/wa\.me\//.test(h)) envoyer('Contact', { content_name: 'WhatsApp' });
+    else if (/^tel:/.test(h)) envoyer('Contact', { content_name: 'Téléphone' });
+  }, true);
+
+  const ban = document.getElementById('ck-ban');
+  function choisir(v) {
+    ecrire(v); ban.hidden = true;
+    if (v === 'oui') { actif = true; charger(); fbq('consent', 'grant'); derniere = null; window.dispatchEvent(new Event('amai-pixel')); }
+    else if (actif || charge) { actif = false; if (window.fbq) fbq('consent', 'revoke'); }
+  }
+  document.getElementById('ck-oui').onclick = () => choisir('oui');
+  document.getElementById('ck-non').onclick = () => choisir('non');
+  const gerer = document.getElementById('ck-gerer'); if (gerer) gerer.onclick = () => { ban.hidden = false; document.getElementById('ck-oui').focus(); };
+
+  window.AmaiPixel = { vue, ajout, achat };
+  if (apercu) return;
+  const c = lire();
+  if (c === 'oui') { actif = true; charger(); }
+  else if (c !== 'non') ban.hidden = false;
+  /* accord donné sur une page déjà affichée : elle est comptée tout de suite */
+  addEventListener('amai-pixel', () => { if (typeof route === 'function') { try { const r = route(); vue(r.name, r.name === 'produit' && typeof P === 'function' ? P(r.id) : null, null); } catch (e) { vue('', null, null); } } });
+})();
 </script>
 </body>
 </html>
