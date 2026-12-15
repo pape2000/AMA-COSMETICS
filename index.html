@@ -3109,7 +3109,7 @@ body.has-bar .ck-ban{bottom:calc(92px + env(safe-area-inset-bottom))}
 </div>
 <script>
 (() => {
-  const ID = '1689366312562752';
+  /* pixels actifs : lus à chaque visite depuis le gestionnaire (rubrique « Pixels & suivi publicitaire ») */
   const CLE = 'amai-cookies', ACHATS = 'amai-pixel-achats';
   const EUR = 655.957; /* parité fixe FCFA (XOF) / euro : le XOF ne figure pas parmi les devises acceptées par Meta */
   const apercu = new URLSearchParams(location.search).has('apercu'); /* aperçu du gestionnaire : jamais de suivi */
@@ -3117,20 +3117,26 @@ body.has-bar .ck-ban{bottom:calc(92px + env(safe-area-inset-bottom))}
   const ecrire = v => { try { localStorage.setItem(CLE, v); } catch (e) {} };
   const eur = x => Math.round((Number(x) || 0) / EUR * 100) / 100;
   let charge = false, actif = false, derniere = null, panierVu = null, dernierProduit = null;
+  let IDS = null; /* null : liste en cours de lecture ; [] : aucun pixel actif */
+  const attente = []; /* événements survenus avant la lecture de la liste, envoyés ensuite une seule fois */
 
   function charger() {
-    if (charge || apercu) return; charge = true;
+    if (charge || apercu || !IDS || !IDS.length) return; charge = true;
     if (!window.fbq) { /* code de base Meta, sans doublon possible */
       !function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
         if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0; t.src = v;
         s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s); }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
     }
     window.fbq.disablePushState = true; /* les pages vues sont envoyées une seule fois par le site, pas en double par le pixel */
-    fbq('set', 'autoConfig', false, ID);
     fbq('consent', 'grant');
-    fbq('init', ID);
+    /* chaque pixel actif est initialisé une fois ; un seul fbq('track') transmet ensuite l'événement à tous, sans doublon */
+    IDS.forEach(id => { fbq('set', 'autoConfig', false, id); fbq('init', id); });
   }
-  const envoyer = (nom, data, opt) => { if (actif && window.fbq) fbq('track', nom, data || {}, opt || {}); };
+  const envoyer = (nom, data, opt) => {
+    if (!actif) return;
+    if (!charge) { if (IDS === null) attente.push([nom, data, opt]); return; }
+    fbq('track', nom, data || {}, opt || {});
+  };
 
   /* appelé par le site après chaque affichage de page */
   function vue(nom, produit, commande) {
@@ -3168,7 +3174,7 @@ body.has-bar .ck-ban{bottom:calc(92px + env(safe-area-inset-bottom))}
   const ban = document.getElementById('ck-ban');
   function choisir(v) {
     ecrire(v); ban.hidden = true;
-    if (v === 'oui') { actif = true; charger(); fbq('consent', 'grant'); derniere = null; window.dispatchEvent(new Event('amai-pixel')); }
+    if (v === 'oui') { actif = true; charger(); if (window.fbq) fbq('consent', 'grant'); derniere = null; window.dispatchEvent(new Event('amai-pixel')); }
     else if (actif || charge) { actif = false; if (window.fbq) fbq('consent', 'revoke'); }
   }
   document.getElementById('ck-oui').onclick = () => choisir('oui');
@@ -3178,8 +3184,13 @@ body.has-bar .ck-ban{bottom:calc(92px + env(safe-area-inset-bottom))}
   window.AmaiPixel = { vue, ajout, achat };
   if (apercu) return;
   const c = lire();
-  if (c === 'oui') { actif = true; charger(); }
-  else if (c !== 'non') ban.hidden = false;
+  if (c === 'oui') actif = true;
+  fetch((window.AMAI_API_BASE || '') + '/api/pixels').then(r => r.ok ? r.json() : { pixels: [] }).catch(() => ({ pixels: [] })).then(d => {
+    IDS = (Array.isArray(d.pixels) ? d.pixels : []).filter(x => /^\d{6,20}$/.test(String(x))).map(String);
+    if (!IDS.length) { actif = false; attente.length = 0; return; } /* aucun pixel actif : rien n'est chargé, pas de bandeau */
+    if (c === 'oui') { charger(); attente.splice(0).forEach(([n, d2, o]) => envoyer(n, d2, o)); }
+    else if (c !== 'non') ban.hidden = false;
+  });
   /* accord donné sur une page déjà affichée : elle est comptée tout de suite */
   addEventListener('amai-pixel', () => { if (typeof route === 'function') { try { const r = route(); vue(r.name, r.name === 'produit' && typeof P === 'function' ? P(r.id) : null, null); } catch (e) { vue('', null, null); } } });
 })();
