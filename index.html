@@ -3135,7 +3135,10 @@ body.has-bar .ck-ban{bottom:calc(92px + env(safe-area-inset-bottom))}
   const envoyer = (nom, data, opt) => {
     if (!actif) return;
     if (!charge) { if (IDS === null) attente.push([nom, data, opt]); return; }
-    fbq('track', nom, data || {}, opt || {});
+    /* PageView : le script Meta ignore les PageView répétés d'une même page ; la boutique change de page par ancre (#),
+       chaque page vue est donc envoyée à chaque pixel actif avec trackSingle (une fois par pixel, sans doublon) */
+    if (nom === 'PageView') IDS.forEach(id => fbq('trackSingle', id, 'PageView'));
+    else fbq('track', nom, data || {}, opt || {});
   };
 
   /* appelé par le site après chaque affichage de page */
